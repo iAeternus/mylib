@@ -2,16 +2,16 @@ use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum MlError {
-    #[error("维度不匹配: 期望 {expected} 个特征，实际 {actual} 个")]
+    #[error("dimension mismatch: model was fitted with {expected} features, but input has {actual}")]
     DimensionMismatch { expected: usize, actual: usize },
 
-    #[error("训练数据不能为空")]
+    #[error("training data is empty: expected at least 1 sample, got 0")]
     EmptyTrainingData,
 
-    #[error("模型尚未训练，请先调用 fit()")]
+    #[error("model has not been fitted yet - call `fit` first")]
     NotFitted,
 
-    #[error("标签值 {label} 超出范围，有效范围: 0..{max}")]
+    #[error("label value {label} is out of range, valid range: 0..{max}")]
     InvalidLabel { label: usize, max: usize },
 }
 

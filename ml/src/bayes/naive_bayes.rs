@@ -1,6 +1,5 @@
-//! 朴素贝叶斯算法
-
-use ndarray::{Array1, Array2};
+//! 朴素贝叶斯算法，适用于离散特征
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{MlError, MlResult};
@@ -64,32 +63,32 @@ impl NbConfig {
 pub struct NaiveBayes {
     config: NbConfig,
     /// 对数先验概率 P(Y=c_k), shape: [n_classes]
-    class_log_prior: Array1<f64>,
+    class_log_prior_: Array1<f64>,
     /// 对数条件概率 P(x_j | y=k), shape: [n_classes, n_features]
-    feature_log_prob: Array2<f64>,
+    feature_log_prob_: Array2<f64>,
     /// 负类的对数补概率（仅 Bernoulli 使用）
-    feature_log_prob_neg: Option<Array2<f64>>,
+    feature_log_prob_neg_: Option<Array2<f64>>,
     /// 类别数
-    n_classes: usize,
+    n_classes_: usize,
     /// 特征数
-    n_features: usize,
+    n_features_: usize,
     /// 各类别的样本计数
-    class_count: Array1<f64>,
+    class_count_: Array1<f64>,
     /// 是否已训练
-    fitted: bool,
+    fitted_: bool,
 }
 
 impl NaiveBayes {
     pub fn new(config: NbConfig) -> Self {
         Self {
             config,
-            class_log_prior: Array1::zeros(0),
-            feature_log_prob: Array2::zeros((0, 0)),
-            feature_log_prob_neg: None,
-            n_classes: 0,
-            n_features: 0,
-            class_count: Array1::zeros(0),
-            fitted: false,
+            class_log_prior_: Array1::zeros(0),
+            feature_log_prob_: Array2::zeros((0, 0)),
+            feature_log_prob_neg_: None,
+            n_classes_: 0,
+            n_features_: 0,
+            class_count_: Array1::zeros(0),
+            fitted_: false,
         }
     }
 
@@ -102,71 +101,71 @@ impl NaiveBayes {
     /// # Errors
     /// - `EmptyTrainingData` 如果样本数为 0
     /// - `InvalidLabel` 如果标签超出范围
-    pub fn fit(&mut self, x: &Array2<f64>, y: &Array1<usize>) -> MlResult<()> {
+    pub fn fit(&mut self, x: ArrayView2<f64>, y: ArrayView1<usize>) -> MlResult<()> {
         let (n_samples, n_features) = x.dim();
         if n_samples == 0 {
             return Err(MlError::EmptyTrainingData);
         }
 
         let max_label = y.iter().max().copied().unwrap_or(0);
-        self.n_classes = max_label + 1;
-        self.n_features = n_features;
+        self.n_classes_ = max_label + 1;
+        self.n_features_ = n_features;
 
         // 验证标签范围
         for &label in y.iter() {
-            if label >= self.n_classes {
+            if label >= self.n_classes_ {
                 return Err(MlError::InvalidLabel {
                     label,
-                    max: self.n_classes.saturating_sub(1),
+                    max: self.n_classes_.saturating_sub(1),
                 });
             }
         }
 
         // 1. 计算各类别样本计数
-        let mut class_count = Array1::<f64>::zeros(self.n_classes);
+        let mut class_count = Array1::<f64>::zeros(self.n_classes_);
         for &label in y.iter() {
             class_count[label] += 1.0;
         }
 
         // 2. 计算对数先验概率
         let total = n_samples as f64;
-        self.class_log_prior = Array1::zeros(self.n_classes);
-        for k in 0..self.n_classes {
-            self.class_log_prior[k] = (class_count[k] / total).ln();
+        self.class_log_prior_ = Array1::zeros(self.n_classes_);
+        for k in 0..self.n_classes_ {
+            self.class_log_prior_[k] = (class_count[k] / total).ln();
         }
 
         // 3. 根据类型计算条件概率
         match self.config.variant {
             NbVariant::Multinomial => self.fit_multinomial(x, y, n_samples),
-            NbVariant::Bernoulli => self.fit_bernoulli(x, y, &class_count, n_samples),
+            NbVariant::Bernoulli => self.fit_bernoulli(x, y, class_count.view(), n_samples),
         }
 
-        self.class_count = class_count;
-        self.fitted = true;
+        self.class_count_ = class_count;
+        self.fitted_ = true;
         Ok(())
     }
 
     /// Multinomial NB 的拟合逻辑
-    fn fit_multinomial(&mut self, x: &Array2<f64>, y: &Array1<usize>, n_samples: usize) {
+    fn fit_multinomial(&mut self, x: ArrayView2<f64>, y: ArrayView1<usize>, n_samples: usize) {
         // 累积每类别每个特征的总和
-        let mut feature_count = Array2::<f64>::zeros((self.n_classes, self.n_features));
+        let mut feature_count = Array2::<f64>::zeros((self.n_classes_, self.n_features_));
         for i in 0..n_samples {
             let label = y[i];
-            for j in 0..self.n_features {
+            for j in 0..self.n_features_ {
                 feature_count[(label, j)] += x[(i, j)]
             }
         }
 
         // P(x_j | y=k) = (count_{kj} + α) / (N_k + α · D)
-        self.feature_log_prob = Array2::zeros((self.n_classes, self.n_features));
-        let alpha_d = self.config.alpha * self.n_features as f64;
-        for k in 0..self.n_classes {
+        self.feature_log_prob_ = Array2::zeros((self.n_classes_, self.n_features_));
+        let alpha_d = self.config.alpha * self.n_features_ as f64;
+        for k in 0..self.n_classes_ {
             // 当前类别所有特征总计数
             let feature_sum = feature_count.row(k).sum();
             let denom = feature_sum + alpha_d;
-            for j in 0..self.n_features {
+            for j in 0..self.n_features_ {
                 let num = feature_count[(k, j)] + self.config.alpha;
-                self.feature_log_prob[(k, j)] = (num / denom).ln();
+                self.feature_log_prob_[(k, j)] = (num / denom).ln();
             }
         }
     }
@@ -174,18 +173,18 @@ impl NaiveBayes {
     /// Bernoulli NB 的拟合逻辑
     fn fit_bernoulli(
         &mut self,
-        x: &Array2<f64>,
-        y: &Array1<usize>,
-        class_count: &Array1<f64>,
+        x: ArrayView2<f64>,
+        y: ArrayView1<usize>,
+        class_count: ArrayView1<f64>,
         n_samples: usize,
     ) {
         let threshold = self.config.binarize_threshold.unwrap_or(0.5);
 
         // 统计各类别中每个特征的"出现次数"（值 > threshold 的次数）
-        let mut feat_pos = Array2::<f64>::zeros((self.n_classes, self.n_features));
+        let mut feat_pos = Array2::<f64>::zeros((self.n_classes_, self.n_features_));
         for i in 0..n_samples {
             let label = y[i];
-            for j in 0..self.n_features {
+            for j in 0..self.n_features_ {
                 if x[(i, j)] > threshold {
                     feat_pos[(label, j)] += 1.0;
                 }
@@ -194,26 +193,26 @@ impl NaiveBayes {
 
         // P(x_j=1 | y=k) = (N_{kj} + α) / (N_k + 2α)
         // P(x_j=0 | y=k) = 1 - P(x_j=1 | y=k)
-        let mut feat_log_pos = Array2::zeros((self.n_classes, self.n_features));
-        let mut feat_log_neg = Array2::zeros((self.n_classes, self.n_features));
+        let mut feat_log_pos = Array2::zeros((self.n_classes_, self.n_features_));
+        let mut feat_log_neg = Array2::zeros((self.n_classes_, self.n_features_));
         let two_alpha = 2.0 * self.config.alpha;
 
-        for k in 0..self.n_classes {
+        for k in 0..self.n_classes_ {
             let denom = class_count[k] + two_alpha;
-            for j in 0..self.n_features {
+            for j in 0..self.n_features_ {
                 let p_pos = (feat_pos[(k, j)] + self.config.alpha) / denom;
                 feat_log_pos[(k, j)] = p_pos.ln();
                 feat_log_neg[(k, j)] = (1.0 - p_pos).ln();
             }
         }
 
-        self.feature_log_prob = feat_log_pos;
-        self.feature_log_prob_neg = Some(feat_log_neg);
+        self.feature_log_prob_ = feat_log_pos;
+        self.feature_log_prob_neg_ = Some(feat_log_neg);
     }
 
     /// 确保模型已训练的检查
     fn ensure_fitted(&self) -> MlResult<()> {
-        if !self.fitted {
+        if !self.fitted_ {
             Err(MlError::NotFitted)
         } else {
             Ok(())
@@ -221,10 +220,10 @@ impl NaiveBayes {
     }
 
     /// 确保输入特征维度匹配
-    fn check_dimensions(&self, x: &Array2<f64>) -> MlResult<()> {
-        if x.ncols() != self.n_features {
+    fn check_dimensions(&self, x: ArrayView2<f64>) -> MlResult<()> {
+        if x.ncols() != self.n_features_ {
             return Err(MlError::DimensionMismatch {
-                expected: self.n_features,
+                expected: self.n_features_,
                 actual: x.ncols(),
             });
         }
@@ -232,7 +231,7 @@ impl NaiveBayes {
     }
 
     /// 预测类别标签
-    pub fn predict(&self, x: &Array2<f64>) -> MlResult<Array1<usize>> {
+    pub fn predict(&self, x: ArrayView2<f64>) -> MlResult<Array1<usize>> {
         let log_proba = self.predict_log_proba(x)?;
         let n = log_proba.nrows();
         let mut predictions = Array1::zeros(n);
@@ -251,30 +250,30 @@ impl NaiveBayes {
     }
 
     /// 预测对数后验概率（未归一化）
-    pub fn predict_log_proba(&self, x: &Array2<f64>) -> MlResult<Array2<f64>> {
+    pub fn predict_log_proba(&self, x: ArrayView2<f64>) -> MlResult<Array2<f64>> {
         self.ensure_fitted()?;
         self.check_dimensions(x)?;
 
         let n = x.nrows();
-        let mut log_proba = Array2::zeros((n, self.n_classes));
+        let mut log_proba = Array2::zeros((n, self.n_classes_));
 
         for i in 0..n {
-            for k in 0..self.n_classes {
-                let mut logp = self.class_log_prior[k];
-                for j in 0..self.n_features {
-                    match &self.feature_log_prob_neg {
+            for k in 0..self.n_classes_ {
+                let mut logp = self.class_log_prior_[k];
+                for j in 0..self.n_features_ {
+                    match &self.feature_log_prob_neg_ {
                         // Bernoulli: 使用二值特征的对数概率
                         Some(neg_prob) => {
                             let threshold = self.config.binarize_threshold.unwrap_or(0.5);
                             if x[(i, j)] > threshold {
-                                logp += self.feature_log_prob[(k, j)];
+                                logp += self.feature_log_prob_[(k, j)];
                             } else {
                                 logp += neg_prob[(k, j)];
                             }
                         }
                         // Multinomial
                         None => {
-                            logp += x[(i, j)] * self.feature_log_prob[(k, j)];
+                            logp += x[(i, j)] * self.feature_log_prob_[(k, j)];
                         }
                     }
                 }
@@ -285,7 +284,7 @@ impl NaiveBayes {
     }
 
     /// 预测后验概率（归一化，每行求和 = 1）
-    pub fn predict_proba(&self, x: &Array2<f64>) -> MlResult<Array2<f64>> {
+    pub fn predict_proba(&self, x: ArrayView2<f64>) -> MlResult<Array2<f64>> {
         let log_proba = self.predict_log_proba(x)?;
         let (n, k) = log_proba.dim();
         let mut proba = Array2::zeros((n, k));
@@ -310,8 +309,8 @@ impl NaiveBayes {
 
     /// 返回训练好的模型参数
     pub fn params(&self) -> Option<(&Array1<f64>, &Array2<f64>)> {
-        if self.fitted {
-            Some((&self.class_log_prior, &self.feature_log_prob))
+        if self.fitted_ {
+            Some((&self.class_log_prior_, &self.feature_log_prob_))
         } else {
             None
         }
@@ -319,8 +318,8 @@ impl NaiveBayes {
 
     /// 各类别的特征对数概率矩阵（可用于分析关键词等）
     pub fn feature_log_probabilities(&self) -> Option<&Array2<f64>> {
-        if self.fitted {
-            Some(&self.feature_log_prob)
+        if self.fitted_ {
+            Some(&self.feature_log_prob_)
         } else {
             None
         }
@@ -328,12 +327,12 @@ impl NaiveBayes {
 
     /// 返回类别数
     pub fn n_classes(&self) -> usize {
-        self.n_classes
+        self.n_classes_
     }
 
     /// 返回特征数
     pub fn n_features(&self) -> usize {
-        self.n_features
+        self.n_features_
     }
 }
 
@@ -366,9 +365,9 @@ mod tests {
         let (x, y) = simple_dataset();
         let mut nb = NaiveBayes::new(NbConfig::new().with_alpha(1.0));
 
-        nb.fit(&x, &y).unwrap();
+        nb.fit(x.view(), y.view()).unwrap();
 
-        let preds = nb.predict(&x).unwrap();
+        let preds = nb.predict(x.view()).unwrap();
         let correct = preds.iter().zip(y.iter()).filter(|(p, t)| p == t).count();
         assert_eq!(correct, x.nrows());
 
@@ -383,9 +382,9 @@ mod tests {
         let (x, y) = simple_dataset();
         let mut nb = NaiveBayes::new(NbConfig::new());
 
-        nb.fit(&x, &y).unwrap();
+        nb.fit(x.view(), y.view()).unwrap();
 
-        let proba = nb.predict_proba(&x).unwrap();
+        let proba = nb.predict_proba(x.view()).unwrap();
         for i in 0..proba.nrows() {
             let row_sum: f64 = proba.row(i).sum();
             assert!(
@@ -403,9 +402,9 @@ mod tests {
         let y = Array1::from_vec(vec![0, 0, 1, 1]);
         let mut nb = NaiveBayes::new(NbConfig::new().bernoulli(Some(0.5)));
 
-        nb.fit(&x, &y).unwrap();
+        nb.fit(x.view(), y.view()).unwrap();
 
-        let preds = nb.predict(&x).unwrap();
+        let preds = nb.predict(x.view()).unwrap();
         assert_eq!(preds, y);
     }
 
@@ -415,7 +414,7 @@ mod tests {
         let y = Array1::from_vec(vec![]);
         let mut nb = NaiveBayes::new(NbConfig::new());
 
-        let result = nb.fit(&x, &y);
+        let result = nb.fit(x.view(), y.view());
 
         assert!(matches!(result, Err(MlError::EmptyTrainingData)));
     }
@@ -424,7 +423,7 @@ mod tests {
     fn test_not_fitted_error() {
         let x = Array2::from_shape_vec((2, 2), vec![1., 2., 3., 4.]).unwrap();
         let nb = NaiveBayes::new(NbConfig::new());
-        let result = nb.predict(&x);
+        let result = nb.predict(x.view());
         assert!(matches!(result, Err(MlError::NotFitted)));
     }
 
@@ -433,11 +432,11 @@ mod tests {
         let (x, y) = simple_dataset();
         let mut nb = NaiveBayes::new(NbConfig::new());
 
-        nb.fit(&x, &y).unwrap();
+        nb.fit(x.view(), y.view()).unwrap();
 
         let x_wrong =
             Array2::from_shape_vec((2, 5), vec![1., 2., 3., 4., 5., 6., 7., 8., 9., 10.]).unwrap();
-        let result = nb.predict(&x_wrong);
+        let result = nb.predict(x_wrong.view());
         assert!(matches!(result, Err(MlError::DimensionMismatch { .. })));
     }
 
@@ -448,9 +447,9 @@ mod tests {
         for alpha in [0.1, 0.5, 1.0, 2.0, 10.0] {
             let mut nb = NaiveBayes::new(NbConfig::new().with_alpha(alpha));
 
-            nb.fit(&x, &y).unwrap();
+            nb.fit(x.view(), y.view()).unwrap();
 
-            let preds = nb.predict(&x).unwrap();
+            let preds = nb.predict(x.view()).unwrap();
             assert_eq!(preds, y);
         }
     }
@@ -460,14 +459,17 @@ mod tests {
         let (x, y) = simple_dataset();
         let mut nb = NaiveBayes::new(NbConfig::new().with_alpha(0.5));
 
-        nb.fit(&x, &y).unwrap();
+        nb.fit(x.view(), y.view()).unwrap();
 
         let json = serde_json::to_string(&nb).unwrap();
         let nb2: NaiveBayes = serde_json::from_str(&json).unwrap();
-        assert_eq!(nb.predict(&x).unwrap(), nb2.predict(&x).unwrap());
         assert_eq!(
-            nb.predict_proba(&x).unwrap(),
-            nb2.predict_proba(&x).unwrap()
+            nb.predict(x.view()).unwrap(),
+            nb2.predict(x.view()).unwrap()
+        );
+        assert_eq!(
+            nb.predict_proba(x.view()).unwrap(),
+            nb2.predict_proba(x.view()).unwrap()
         );
     }
 }
