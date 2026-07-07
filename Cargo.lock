@@ -417,6 +417,7 @@ version = "0.1.0"
 dependencies = [
  "ndarray",
  "ndarray-stats",
+ "num",
  "serde",
  "serde_json",
  "thiserror",
@@ -427,6 +428,9 @@ name = "mylib-rs"
 version = "0.1.0"
 dependencies = [
  "algods",
+ "concurrency",
+ "macros",
+ "ml",
  "num",
 ]
 

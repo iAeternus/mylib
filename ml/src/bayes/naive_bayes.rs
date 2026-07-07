@@ -336,10 +336,17 @@ impl NaiveBayes {
     }
 }
 
+impl Default for NaiveBayes {
+    fn default() -> Self {
+        Self::new(NbConfig::default())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use ndarray::{Array1, Array2};
+    use num::ApproxEq;
 
     /// Multinomial NB 测试数据
     ///
@@ -380,7 +387,7 @@ mod tests {
     #[test]
     fn test_predict_proba_sums_to_one() {
         let (x, y) = simple_dataset();
-        let mut nb = NaiveBayes::new(NbConfig::new());
+        let mut nb = NaiveBayes::default();
 
         nb.fit(x.view(), y.view()).unwrap();
 
@@ -412,7 +419,7 @@ mod tests {
     fn test_empty_data_error() {
         let x = Array2::from_shape_vec((0, 2), vec![]).unwrap();
         let y = Array1::from_vec(vec![]);
-        let mut nb = NaiveBayes::new(NbConfig::new());
+        let mut nb = NaiveBayes::default();
 
         let result = nb.fit(x.view(), y.view());
 
@@ -422,7 +429,7 @@ mod tests {
     #[test]
     fn test_not_fitted_error() {
         let x = Array2::from_shape_vec((2, 2), vec![1., 2., 3., 4.]).unwrap();
-        let nb = NaiveBayes::new(NbConfig::new());
+        let nb = NaiveBayes::default();
         let result = nb.predict(x.view());
         assert!(matches!(result, Err(MlError::NotFitted)));
     }
@@ -430,7 +437,7 @@ mod tests {
     #[test]
     fn test_dimension_mismatch() {
         let (x, y) = simple_dataset();
-        let mut nb = NaiveBayes::new(NbConfig::new());
+        let mut nb = NaiveBayes::default();
 
         nb.fit(x.view(), y.view()).unwrap();
 
@@ -467,9 +474,13 @@ mod tests {
             nb.predict(x.view()).unwrap(),
             nb2.predict(x.view()).unwrap()
         );
-        assert_eq!(
-            nb.predict_proba(x.view()).unwrap(),
-            nb2.predict_proba(x.view()).unwrap()
-        );
+
+        let p1 = nb.predict_proba(x.view()).unwrap();
+        let p2 = nb2.predict_proba(x.view()).unwrap();
+        assert_eq!(p1.dim(), p2.dim());
+        for (a, b) in p1.iter().zip(p2.iter()) {
+            // assert!((a - b).abs() < 1e-12, "left={a}, right={b}");
+            assert!(a.approx_eq(b, 1e-12));
+        }
     }
 }

@@ -11,6 +11,9 @@ homepage.workspace = true
 [dependencies]
 num = { path = "../num", version = "*" }
 algods = { path = "../algods", version = "*" }
+concurrency = { path = "../concurrency", version = "*" }
+macros = { path = "../macros", version = "*" }
+ml = { path = "../ml", version = "*" }
 
 [features]
 default = []

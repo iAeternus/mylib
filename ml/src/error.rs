@@ -2,7 +2,9 @@ use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum MlError {
-    #[error("dimension mismatch: model was fitted with {expected} features, but input has {actual}")]
+    #[error(
+        "dimension mismatch: model was fitted with {expected} features, but input has {actual}"
+    )]
     DimensionMismatch { expected: usize, actual: usize },
 
     #[error("training data is empty: expected at least 1 sample, got 0")]
