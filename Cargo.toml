@@ -15,7 +15,7 @@ members = [
     "crates/mylib-rs",
     "crates/num",
     "crates/shortest-path",
-    "xtask",
+    "crates/xtask",
 ]
 resolver = "3"
 

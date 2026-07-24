@@ -46,10 +46,10 @@ where
                 });
             }
 
-            if let Some(&best) = dist.get(&node) {
-                if cost > best {
-                    continue;
-                }
+            if let Some(&best) = dist.get(&node)
+                && cost > best
+            {
+                continue;
             }
 
             for (next, weight) in graph.out_edges(&node) {
