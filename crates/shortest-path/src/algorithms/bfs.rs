@@ -19,9 +19,9 @@ where
             return Err(Error::InvalidNode);
         }
 
-        let mut visited: HashSet<G::NodeId> = HashSet::new();
+        let mut visited = HashSet::new();
         let mut parent: HashMap<G::NodeId, G::NodeId> = HashMap::new();
-        let mut queue: VecDeque<G::NodeId> = VecDeque::new();
+        let mut queue = VecDeque::new();
 
         visited.insert(query.source.clone());
         queue.push_back(query.source.clone());
@@ -43,7 +43,7 @@ where
                 });
             }
 
-            for (neighbor, _weight) in graph.out_edges(&current) {
+            for (neighbor, _) in graph.out_edges(&current) {
                 if !visited.contains(&neighbor) {
                     visited.insert(neighbor.clone());
                     parent.insert(neighbor.clone(), current.clone());
