@@ -7,8 +7,19 @@ repository = "https://github.com/iAeternus/mylib-rs.git"
 homepage = "https://github.com/iAeternus"
 
 [workspace]
-members = ["algods", "concurrency", "macros", "ml", "mylib-rs", "num", "xtask"]
+members = [
+    "crates/algods",
+    "crates/concurrency",
+    "crates/macros",
+    "crates/ml",
+    "crates/mylib-rs",
+    "crates/num",
+    "xtask",
+]
 resolver = "3"
+
+[workspace.dependencies]
+criterion = "0.8.1"
 
 [profile.bench]
 debug = true

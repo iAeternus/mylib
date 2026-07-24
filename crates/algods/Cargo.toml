@@ -12,7 +12,7 @@ homepage.workspace = true
 smallvec = "1.15.1"
 
 [dev-dependencies]
-criterion = "0.8.1"
+criterion.workspace = true
 
 [[bench]]
 name = "vec_tree"
