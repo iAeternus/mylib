@@ -1,3 +1,4 @@
+use ndarray_linalg::error::LinalgError;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -15,6 +16,15 @@ pub enum MlError {
 
     #[error("label value {label} is out of range, valid range: 0..{max}")]
     InvalidLabel { label: usize, max: usize },
+
+    #[error("optimization did not converge after {iterations} iterations (tol: {tol})")]
+    OptimizationNotConverged { iterations: usize, tol: f64 },
+
+    #[error("matrix is singular or non-invertible")]
+    SingularMatrix(#[from] LinalgError),
+
+    #[error("numerical problem: {0}")]
+    Numerical(String),
 }
 
 pub type MlResult<T> = Result<T, MlError>;
